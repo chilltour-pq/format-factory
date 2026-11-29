@@ -40,10 +40,13 @@ fi
 # 5. 重新簽章（沒有付費簽章，用本機簽章，第一次打開要到設定裡按「強制打開」）
 codesign --force --deep -s - "$APP"
 
-# 6. 自我測試（用打包好的程式）
+# 6. 檢查最低支援的 macOS 版本（寫進記錄給維護的人看）
+echo "各元件最低 macOS 版本："; find "$APP" -name "*.so" -o -name "*.dylib" | head -400 | xargs -I{} sh -c 'otool -l "{}" 2>/dev/null | awk "/minos/{print \$2}"' | sort -V | uniq -c | tail -5
+
+# 7. 自我測試（用打包好的程式）
 "$APP/Contents/MacOS/轉檔工廠" --selftest
 
-# 7. 做成 .dmg
+# 8. 做成 .dmg
 STAGE=/tmp/dmg_stage; rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/應用程式"
