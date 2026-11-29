@@ -49,6 +49,6 @@ if ($p.ExitCode -ne 0) { throw "自我測試失敗" }
 Remove-Item Env:FF_SELFTEST_LOG
 
 # 6. 做成安裝程式
-Invoke-WebRequest "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseTraditional.isl" -OutFile packaging\ChineseTraditional.isl
+# 繁體中文安裝畫面語言檔已放在 packaging\ChineseTraditional.isl
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$VER" "/DOutName=$NAME" packaging\installer.iss
 Get-ChildItem dist\*.exe
