@@ -45,6 +45,9 @@ def start_server():
 
 
 def main():
+    # 打包後，語音辨識等元件會開子程序；沒有這行，子程序會再打開一個轉檔工廠視窗（Mac 打包測試時卡住就是這個原因）
+    import multiprocessing
+    multiprocessing.freeze_support()
     if "--selftest" in sys.argv:
         import selftest
         sys.exit(selftest.run())
