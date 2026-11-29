@@ -42,10 +42,15 @@ def run() -> int:
     from core import models
     from core.common import ffmpeg_path, soffice_path
     from tools.base import Ctx
-    if "--models" in sys.argv:
+    if "--models" in sys.argv or "--download-only" in sys.argv:
         for m in ("whisper", "rembg", "superres"):
             print("下載模型", m, flush=True)
             models._download(m)
+            if not models.is_ready(m):
+                print("模型下載失敗：", m, models._progress.get(m), flush=True)
+                return 1
+        if "--download-only" in sys.argv:
+            return 0
     d = Path(tempfile.mkdtemp())
     out = d / "out"
     out.mkdir()

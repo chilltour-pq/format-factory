@@ -35,7 +35,8 @@ Get-ChildItem "$INT\libreoffice" -Filter *.msi | Remove-Item
 $NAME = "轉檔工廠安裝程式_Windows_v$VER"
 if ($Offline) {
   $env:FF_DATA_DIR = "C:\ffdata"
-  python selftest.py --models
+  python selftest.py --download-only
+  if ($LASTEXITCODE -ne 0) { throw "模型下載失敗" }
   Copy-Item C:\ffdata\models "$INT\models" -Recurse
   $NAME = "轉檔工廠安裝程式_Windows_v${VER}_離線完整版"
   Remove-Item Env:FF_DATA_DIR

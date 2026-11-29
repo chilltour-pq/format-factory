@@ -32,7 +32,7 @@ hdiutil detach "$MNT" -quiet
 # 4. 離線版：放入模型
 NAME="轉檔工廠_Mac_v$VER"
 if [ "${1:-}" = "offline" ]; then
-  FF_DATA_DIR=/tmp/ffdata python selftest.py --models
+  FF_DATA_DIR=/tmp/ffdata python selftest.py --download-only
   cp -R /tmp/ffdata/models "$RES/models"
   NAME="轉檔工廠_Mac_v${VER}_離線完整版"
 fi

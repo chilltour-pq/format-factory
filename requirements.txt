@@ -15,6 +15,7 @@ onnxruntime==1.23.2
 rapidocr-onnxruntime==1.2.3
 faster-whisper==1.2.1
 ctranslate2==4.9.1
+av==14.1.0
 pilk==0.2.4
 qrcode==8.2
 piexif==1.1.3
