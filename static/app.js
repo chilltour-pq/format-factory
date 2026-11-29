@@ -8,7 +8,7 @@ const THEMES={
  "黑金":{bg:"#1C1B19",side:"#23211D",panel:"#2A2823",line:"#3A362F",ink:"#EDE6D8",mute:"#A79F90",accent:"#C6A664","accent-d":"#D8BC7E",soft:"#3A3225",accentText:"#D8BC7E",drop:"#23211D",dropLine:"#6B5D3F",btnInk:"#1C1B19",okBg:"#2F3A2B",okInk:"#9DB08A",errBg:"#3F2A27",errInk:"#E09A90",field:"#23211D"}
 };
 const CATS={doc:"文檔",img:"圖片",social:"社群素材",vid:"影片／音訊",pdf:"PDF 工具箱",auto:"自動化與整理"};
-const SUBS={doc:["Office 轉 PDF","Word","Excel","PPT","PDF 轉換","簡繁與辨識"],pdf:["壓縮","頁面","加工","安全"],vid:["轉檔","剪輯","音訊","字幕"]};
+const SUBS={doc:["Office 轉 PDF","Word","Excel","PPT","PDF 轉換","辦公工具","辨識與語音"],pdf:["壓縮","頁面","加工","安全"],vid:["轉檔","剪輯","音訊","字幕"]};
 let ENV=null,cur="pdf",tool=null,files=[],page=null,ASSETS=[];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -73,6 +73,7 @@ function optHTML(o){const id="o_"+o.key,dv=o.default??"";
   else if(o.type==="asset"){const list=ASSETS.filter(a=>a.kind===o.kind);
     h=`<div class="asset-row"><select id="${id}"><option value="">${list.length?"不使用／從我的素材選…":"（我的素材裡還沒有）"}</option>${list.map((a,i)=>`<option value="${esc(a.id)}" ${i===0&&!/可不選/.test(o.label)?"selected":""}>${esc(a.name)}${a.shared?"（共用）":""}</option>`).join("")}</select>
       <label class="btn light sm" style="cursor:pointer;white-space:nowrap">上傳<input type="file" hidden id="x_${o.key}" accept="${o.accept.map(a=>"."+a).join(",")}" onchange="pickedExtra('${o.key}',this)"></label></div><div class="muted" id="xn_${o.key}"></div>`}
+  else if(o.type==="textarea")h=`<textarea id="${id}" rows="4" placeholder="${esc(o.placeholder||"")}">${esc(dv)}</textarea>`;
   else h=`<input type="${o.type}" id="${id}" value="${esc(dv)}" placeholder="${esc(o.placeholder||"")}" ${o.min!=null?`min="${o.min}"`:""} ${o.max!=null?`max="${o.max}"`:""} ${o.step?`step="${o.step}"`:""}>`;
   return `<div class="opt" data-show="${o.show||""}"><label for="${id}">${esc(o.label)}</label>${h}</div>`}
 function renderOpts(){const basic=tool.opts.filter(o=>!o.adv),adv=tool.opts.filter(o=>o.adv);

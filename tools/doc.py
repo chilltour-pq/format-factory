@@ -338,7 +338,7 @@ def conv_xlsx(src, dst, cv):
     wb.save(dst)
 
 
-@tool(id="chinese_convert", cat="doc", sub="簡繁與辨識", icon="🀄", name="簡繁互轉", new=True, star=True,
+@tool(id="chinese_convert", cat="doc", sub="辦公工具", icon="🀄", name="簡繁互轉", new=True, star=True,
       accept=["docx", "doc", "pptx", "ppt", "xlsx", "xls", "pdf"] + TEXT_EXT,
       desc="Word、PPT、Excel、PDF、文字檔簡繁互轉，可選台灣用語",
       opts=[sel("mode", "轉換方向", CONV), chk("travel", "旅遊用語（酒店→飯店、大巴→遊覽車…）", True)])
@@ -402,13 +402,13 @@ def ocr_image(img_bytes: bytes):
     return res or []
 
 
-@tool(id="ocr", cat="doc", sub="簡繁與辨識", icon="🔠", name="掃描檔辨識文字（OCR）", new=True, accept=PDF + IMG_IN,
+@tool(id="ocr", cat="doc", sub="辨識與語音", icon="🔠", name="掃描檔辨識文字（OCR）", new=True, accept=PDF + IMG_IN,
       desc="掃描的 PDF、照片變成能搜尋、能複製文字的 PDF，外觀不變",
-      opts=[chk("txt", "另外輸出一份純文字 TXT", True), sel("script", "辨識出的文字", SCRIPT_OPTS := [("keep", "照原樣"), ("tw", "轉繁體"), ("s", "轉簡體")], adv=True)])
+      opts=[chk("txt", "另外輸出一份純文字 TXT", True), sel("script", "辨識出的文字", [("t", "繁體（推薦）"), ("keep", "照原樣"), ("s", "簡體")], adv=True)])
 def ocr(c: Ctx):
     import pymupdf
     from .img import img_to_pdf_bytes
-    conv = {"keep": lambda s: s, "tw": converter("s2twp", False), "s": converter("t2s", False)}[c.o("script", "keep")]
+    conv = {"keep": lambda s: s, "t": converter("s2t", False), "tw": converter("s2t", False), "s": converter("t2s", False)}[c.o("script", "t")]
     res = []
     for f in c.files:
         src = open_pdf(f, c) if f.suffix.lower() == ".pdf" else pymupdf.open("pdf", img_to_pdf_bytes(f))
@@ -449,7 +449,7 @@ def ocr(c: Ctx):
 
 # ---------------------------------------------------------------- 語音轉文字
 
-@tool(id="speech_to_text", cat="doc", sub="簡繁與辨識", icon="🎙️", name="語音轉文字", new=True, accept=AUD_IN + VID_IN, model="whisper",
+@tool(id="speech_to_text", cat="doc", sub="辨識與語音", icon="🎙️", name="語音轉文字", new=True, accept=AUD_IN + VID_IN, model="whisper",
       desc="LINE、微信語音訊息、會議錄音、影片轉成文字",
       opts=[sel("lang", "說的語言", [("zh", "中文"), ("auto", "自動偵測"), ("en", "英文"), ("vi", "越南文"), ("yue", "粵語")]),
             sel("script", "輸出文字", [("tw", "繁體（台灣用語）"), ("t", "繁體"), ("s", "簡體"), ("none", "不轉換")]),
