@@ -41,7 +41,8 @@ fi
 codesign --force --deep -s - "$APP"
 
 # 6. 檢查最低支援的 macOS 版本（寫進記錄給維護的人看）
-echo "各元件最低 macOS 版本："; find "$APP" -name "*.so" -o -name "*.dylib" | head -400 | xargs -I{} sh -c 'otool -l "{}" 2>/dev/null | awk "/minos/{print \$2}"' | sort -V | uniq -c | tail -5
+echo "各元件最低 macOS 版本："
+( set +o pipefail; find "$APP/Contents/Frameworks" \( -name "*.so" -o -name "*.dylib" \) -print0 | xargs -0 -n 50 otool -l 2>/dev/null | awk '/minos/{print $2}' | sort -V | uniq -c ) || true
 
 # 7. 自我測試（用打包好的程式）
 "$APP/Contents/MacOS/轉檔工廠" --selftest

@@ -8,7 +8,7 @@ pdf2docx==0.5.13
 openpyxl==3.1.5
 python-docx==1.2.0
 python-pptx==1.0.2
-opencc==1.4.2
+opencc-python-reimplemented==0.1.7
 opencv-contrib-python-headless==4.14.0.94
 numpy==2.5.3
 onnxruntime==1.23.2
