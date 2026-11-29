@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 
 APP_NAME = "轉檔工廠"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 # 程式本體所在（PyInstaller 打包後是 _MEIPASS）
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))

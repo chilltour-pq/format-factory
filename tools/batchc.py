@@ -168,6 +168,8 @@ def iter_paragraphs(doc):
                 yield from cell.paragraphs
     for s in doc.sections:
         for part in (s.header, s.footer):
+            if part.is_linked_to_previous:  # 沒有自己的頁首頁尾：不要碰，碰了會新建一個空的
+                continue
             yield from part.paragraphs
             for t in part.tables:
                 for row in t.rows:

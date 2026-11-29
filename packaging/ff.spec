@@ -32,5 +32,5 @@ coll = COLLECT(exe, a.binaries, a.datas, name="轉檔工廠")
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="轉檔工廠.app", icon=icon if Path(icon).exists() else None,
                  bundle_identifier="tw.formatfactory.app",
-                 info_plist={"CFBundleDisplayName": "轉檔工廠", "CFBundleShortVersionString": "1.1.0",
+                 info_plist={"CFBundleDisplayName": "轉檔工廠", "CFBundleShortVersionString": "1.1.1",
                              "LSMinimumSystemVersion": "14.0", "NSHighResolutionCapable": True})
