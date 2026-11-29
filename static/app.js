@@ -31,6 +31,7 @@ async function init(){
   if(ENV.need_pair){showPair();return}
   if(!ENV.activated){showActivation();return}
   banners();renderCats();renderGrid();poll();loadAssets();
+  if(ENV.local&&!window._inbox)window._inbox=setInterval(checkInbox,1500);
   api("/api/update-check").then(u=>{if(u.update){const b=document.createElement("div");b.className="banner";
     b.innerHTML=`有新版本 ${esc(u.latest)}（目前 ${esc(u.current)}）<a href="${esc(u.url)}" target="_blank">前往下載</a>`;$("#banners").prepend(b)}}).catch(()=>{});
 }
@@ -58,6 +59,7 @@ function renderGrid(){const q=$("#q").value.trim().toLowerCase();
 const ext=f=>f.name.split(".").pop().toLowerCase();
 const accepts=f=>tool&&(tool.accept.includes("*")||tool.accept.includes(ext(f)));
 function openTool(id){const t=ENV.tools.find(x=>x.id===id);if(t.page){showPage(t.page);return}
+  if(page){page=null;$("#pageView").style.display="none";$("#toolsView").style.display="";cur=t.cat;renderCats();renderGrid()}
   tool=t;files=files.filter(accepts);
   $("#wIc").textContent=t.icon;$("#wName").textContent=t.name;
   $("#dropCol").style.display=t.nofiles?"none":"";
@@ -73,6 +75,8 @@ function optHTML(o){const id="o_"+o.key,dv=o.default??"";
   else if(o.type==="asset"){const list=ASSETS.filter(a=>a.kind===o.kind);
     h=`<div class="asset-row"><select id="${id}"><option value="">${list.length?"不使用／從我的素材選…":"（我的素材裡還沒有）"}</option>${list.map((a,i)=>`<option value="${esc(a.id)}" ${i===0&&!/可不選/.test(o.label)?"selected":""}>${esc(a.name)}${a.shared?"（共用）":""}</option>`).join("")}</select>
       <label class="btn light sm" style="cursor:pointer;white-space:nowrap">上傳<input type="file" hidden id="x_${o.key}" accept="${o.accept.map(a=>"."+a).join(",")}" onchange="pickedExtra('${o.key}',this)"></label></div><div class="muted" id="xn_${o.key}"></div>`}
+  else if(o.type==="recipe")h=`<select id="${id}">${(ENV.recipes||[]).map(r=>`<option>${esc(r.name)}</option>`).join("")}</select><a class="muted" style="cursor:pointer;display:inline-block;margin-top:6px" onclick="showPage('recipes')">✏️ 新增／修改配方</a>`;
+  else if(o.type==="folder")h=`<div class="row" style="gap:6px"><input type="text" id="${id}" value="${esc(dv)}" placeholder="貼上資料夾路徑，或按右邊「選擇」" style="flex:1"><button class="btn light sm" type="button" onclick="pickFolder('${id}')">選擇</button></div>`;
   else if(o.type==="mask")h=`<button class="btn light sm" type="button" onclick="openMask('${o.key}')">🖌️ 塗抹要消除的地方</button><div class="muted" id="xn_${o.key}">先放一張照片，再按這裡塗抹。</div>`;
   else if(o.type==="textarea")h=`<textarea id="${id}" rows="4" placeholder="${esc(o.placeholder||"")}">${esc(dv)}</textarea>`;
   else h=`<input type="${o.type}" id="${id}" value="${esc(dv)}" placeholder="${esc(o.placeholder||"")}" ${o.min!=null?`min="${o.min}"`:""} ${o.max!=null?`max="${o.max}"`:""} ${o.step?`step="${o.step}"`:""}>`;
@@ -84,6 +88,8 @@ function renderOpts(){const basic=tool.opts.filter(o=>!o.adv),adv=tool.opts.filt
   $("#opts").innerHTML=h;$("#opts").querySelectorAll("select").forEach(s=>s.addEventListener("change",applyShow));applyShow();updateGo()}
 function applyShow(){$("#opts").querySelectorAll(".opt").forEach(d=>{const s=d.dataset.show;if(!s)return;const[k,v]=s.split("=");const el=$("#o_"+k);d.style.display=el&&el.value===v?"":"none"})}
 const EXTRA={};
+async function pickFolder(id){const r=await api("/api/pick-folder",{method:"POST"}).catch(()=>null);
+  if(r&&r.path){$("#"+id).value=r.path}else{alert("請直接把資料夾路徑貼到框裡。\nMac：在 Finder 對資料夾按右鍵，按住 Option 鍵選「拷貝…為路徑名稱」。\nWindows：對資料夾按 Shift＋右鍵 →「複製路徑」。")}}
 function pickedExtra(k,inp){EXTRA[k]=inp.files[0];$("#xn_"+k).textContent=inp.files[0]?"這次使用："+inp.files[0].name:"";$("#o_"+k).value=""}
 function addFiles(list){const bad=[];for(const f of list){if(accepts(f))files.push(f);else bad.push(f.name)}
   if(bad.length)alert("這些檔案這個功能不能處理，已略過：\n"+bad.join("\n"));renderFiles()}
@@ -111,7 +117,7 @@ window.addEventListener("dragover",e=>e.preventDefault());window.addEventListene
 function collectOpts(t,fd){t.opts.forEach(o=>{const el=$("#o_"+o.key);if(!el)return;fd.append("opt_"+o.key,o.type==="checkbox"?(el.checked?"1":"0"):el.value)})}
 async function start(){
   if(tool.model&&!ENV.models[tool.model].ready){if(!await ensureModel(tool.model))return}
-  const fd=new FormData();fd.append("tool",tool.id);files.forEach(f=>fd.append("files",f,f.name));collectOpts(tool,fd);
+  const fd=new FormData();fd.append("tool",tool.id);files.forEach(f=>f.path?fd.append("paths",f.path):fd.append("files",f,f.name));collectOpts(tool,fd);
   for(const[k,f]of Object.entries(EXTRA))if(f&&tool.opts.some(o=>o.key===k))fd.append("extra_"+k,f,f.name);
   const g=$("#go");g.disabled=true;g.textContent="上傳中…";
   try{await api("/api/jobs",{method:"POST",body:fd});files=[];renderFiles();poll()}catch(e){alert(e.message);updateGo()}}
@@ -148,8 +154,77 @@ async function clearJobs(){await post("/api/clear");poll()}
 
 // ---------------- 頁面：我的素材、設定、手機、自動資料夾
 async function loadAssets(){try{ASSETS=await api("/api/assets")}catch(e){ASSETS=[]}}
-function showPage(p){page=p;closeTool();$("#toolsView").style.display="none";const v=$("#pageView");v.style.display="";renderCats();
-  ({assets:pageAssets,settings:pageSettings,phone:pagePhone,watch:pageWatch,annotate:pageAnnotate})[p](v)}
+function showPage(p){page=p;closeTool();$("#opts").innerHTML="";$("#toolsView").style.display="none";const v=$("#pageView");v.style.display="";renderCats();
+  ({assets:pageAssets,settings:pageSettings,phone:pagePhone,watch:pageWatch,annotate:pageAnnotate,recipes:pageRecipes,record:pageRecord})[p](v)}
+
+/* ---------- 右鍵選單送來的檔案 ---------- */
+let INB=[];
+async function checkInbox(){let r;try{r=await api("/api/inbox")}catch(e){return}if(!r.length)return;
+  INB=INB.concat(r);clearTimeout(window._inbT);window._inbT=setTimeout(showInbox,600)}
+function showInbox(){const exts=[...new Set(INB.map(f=>ext(f)))];
+  const ok=ENV.tools.filter(t=>!t.page&&!t.nofiles&&(t.accept.includes("*")||exts.every(e=>t.accept.includes(e))));
+  $("#overlay").innerHTML=`<div class="overlay"><div class="box" style="max-width:640px"><h2>收到 ${INB.length} 個檔案，要做什麼？</h2>
+   <p class="muted">${esc(INB.slice(0,4).map(f=>f.name).join("、"))}${INB.length>4?` 等 ${INB.length} 個`:""}</p>
+   <input type="text" id="inbQ" placeholder="搜尋功能…" style="margin:8px 0">
+   <div id="inbList" style="max-height:52vh;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px"></div>
+   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn light" onclick="INB=[];$('#overlay').innerHTML=''">取消</button></div></div></div>`;
+  const draw=()=>{const q=$("#inbQ").value.trim();$("#inbList").innerHTML=ok.filter(t=>!q||(t.name+t.desc).includes(q)).map(t=>
+    `<div class="card" style="margin:0;padding:10px 12px;cursor:pointer" onclick="useInbox('${t.id}')"><b>${t.icon} ${esc(t.name)}</b><div class="muted" style="font-size:12px">${esc(t.desc||"")}</div></div>`).join("")||'<div class="muted">沒有適合的功能</div>'};
+  $("#inbQ").oninput=draw;draw()}
+function useInbox(id){$("#overlay").innerHTML="";page=null;$("#pageView").style.display="none";$("#toolsView").style.display="";
+  const t=ENV.tools.find(x=>x.id===id);cur=t.cat;renderCats();openTool(id);files=INB.slice();INB=[];renderFiles()}
+
+/* ---------- 懶人配方 ---------- */
+let RED=null;
+function stepName(st){const t=ENV.tools.find(x=>x.id===st.tool);return t?`${t.icon} ${t.name}`:st.tool}
+function pageRecipes(v){const mine=(ENV.recipes||[]).filter(r=>!r.preset);
+  v.innerHTML=`<h2>🧪 懶人配方</h2><p class="muted">把常做的幾個步驟存起來，之後在「懶人配方」功能放檔案、選配方，一次做完。上一步做出來的檔案會自動交給下一步。</p>
+  ${(ENV.recipes||[]).map((r,i)=>`<div class="card"><div class="row"><b style="flex:1">${esc(r.name)}</b>${r.preset?'<span class="muted">內建</span>':""}
+    <button class="btn light sm" onclick="editRecipe(${i},${!!r.preset})">${r.preset?"複製來改":"修改"}</button>${r.preset?"":`<button class="btn light sm" onclick="delRecipe(${i})">刪除</button>`}
+    <button class="btn sm" onclick="runRecipe(${i})">使用</button></div>
+    <div class="muted" style="margin-top:6px">${r.steps.map(stepName).map(esc).join("　→　")}</div></div>`).join("")}
+  <button class="btn" onclick="editRecipe(-1)">＋ 新增配方</button><div id="rEdit"></div>`}
+function runRecipe(i){page=null;$("#pageView").style.display="none";$("#toolsView").style.display="";cur="auto";renderCats();openTool("recipe_run");$("#o_recipe").value=ENV.recipes[i].name}
+function editRecipe(i,copy){const r=i>=0?JSON.parse(JSON.stringify(ENV.recipes[i])):{name:"",steps:[]};
+  RED={idx:(i>=0&&!copy)?i:-1,name:copy?r.name+"（我的）":r.name,steps:r.steps};drawRecipe()}
+function drawRecipe(){const usable=ENV.tools.filter(t=>!t.page&&!t.nofiles&&t.id!=="recipe_run");
+  $("#rEdit").innerHTML=`<div class="card" style="margin-top:14px"><h3>${RED.idx>=0?"修改配方":"新增配方"}</h3>
+   <div class="opt"><label>配方名稱</label><input type="text" id="rName" value="${esc(RED.name)}" placeholder="例如：照片發 IG"></div>
+   ${RED.steps.map((st,j)=>`<div class="row" style="gap:6px;margin:6px 0"><span class="n">${j+1}</span><span style="flex:1">${esc(stepName(st))}</span>
+     <button class="btn light sm" onclick="mvStep(${j},-1)">▲</button><button class="btn light sm" onclick="mvStep(${j},1)">▼</button><button class="btn light sm" onclick="RED.steps.splice(${j},1);drawRecipe()">✕</button></div>`).join("")||'<div class="muted">還沒有步驟</div>'}
+   <div class="card" style="background:transparent;margin-top:10px"><div class="opt"><label>加一個步驟</label><select id="rTool" onchange="rForm()">${usable.map(t=>`<option value="${t.id}">${t.icon} ${esc(t.name)}</option>`).join("")}</select></div>
+    <div id="rOpts"></div><button class="btn light sm" onclick="addStep()">加入這個步驟</button></div>
+   <div class="row" style="gap:8px;margin-top:12px"><button class="btn" onclick="saveRecipe()">儲存配方</button><button class="btn light" onclick="$('#rEdit').innerHTML=''">取消</button></div></div>`;
+  rForm();$("#rName").oninput=e=>RED.name=e.target.value;$("#rEdit").scrollIntoView({behavior:"smooth"})}
+function rForm(){const t=ENV.tools.find(x=>x.id===$("#rTool").value);$("#rOpts").innerHTML=t.opts.filter(o=>!["mask","recipe"].includes(o.type)).map(optHTML).join("")}
+function addStep(){const t=ENV.tools.find(x=>x.id===$("#rTool").value);const opts={};
+  t.opts.forEach(o=>{const el=$("#rOpts #o_"+o.key);if(el)opts[o.key]=o.type==="checkbox"?el.checked:el.value});RED.steps.push({tool:t.id,opts});drawRecipe()}
+function mvStep(j,d){const k=j+d;if(k<0||k>=RED.steps.length)return;[RED.steps[j],RED.steps[k]]=[RED.steps[k],RED.steps[j]];drawRecipe()}
+async function saveRecipe(){RED.name=$("#rName").value.trim();if(!RED.name){alert("請取個名字");return}if(!RED.steps.length){alert("至少要一個步驟");return}
+  const mine=(ENV.recipes||[]).filter(r=>!r.preset);const npre=(ENV.recipes||[]).length-mine.length;
+  if(RED.idx>=0)mine[RED.idx-npre]={name:RED.name,steps:RED.steps};else mine.push({name:RED.name,steps:RED.steps});
+  ENV.recipes=await post("/api/recipes",{recipes:mine});pageRecipes($("#pageView"))}
+async function delRecipe(i){if(!confirm("刪除這個配方？"))return;const npre=ENV.recipes.filter(r=>r.preset).length;
+  const mine=ENV.recipes.filter(r=>!r.preset);mine.splice(i-npre,1);ENV.recipes=await post("/api/recipes",{recipes:mine});pageRecipes($("#pageView"))}
+
+/* ---------- 螢幕錄影 ---------- */
+async function pageRecord(v){const s=await api("/api/record");const mac=ENV.platform==="darwin";
+  v.innerHTML=`<h2>⏺️ 螢幕錄影</h2><p class="muted">把整個螢幕錄成 MP4，適合做系統操作教學。按開始後可以把這個視窗縮小，錄完回來按「停止」。</p>
+  <div class="card">${s.recording?`<div style="font-size:42px;font-weight:700;color:#e0315b">● <span id="recT">${fmtT(s.seconds)}</span></div><p class="muted">錄影中…</p>
+     <button class="btn" onclick="recStop()">■ 停止並存檔</button>`:
+    `<label class="row" style="gap:6px;margin-bottom:10px"><input type="checkbox" id="recMic" checked> 同時錄麥克風（講解用）</label>
+     <div class="opt"><label>畫面流暢度</label><select id="recFps"><option value="30">一般（30 格）</option><option value="15">檔案小（15 格，適合操作教學）</option><option value="60">很順（60 格，電腦要夠力）</option></select></div>
+     <button class="btn" onclick="recStart()">● 開始錄影（倒數 3 秒）</button>`}
+   <div class="muted" id="recMsg" style="margin-top:10px">${esc(s.error||"")}</div></div>
+  <div class="card"><h3>第一次使用</h3><p class="muted">${mac?"Mac 第一次錄會跳出「螢幕與系統錄音」權限：請到 系統設定 → 隱私權與安全性 → 螢幕與系統錄音，打開「轉檔工廠」，然後把轉檔工廠完全關掉再重開。要錄麥克風也要允許「麥克風」。<br>Mac 不能直接錄電腦本身播放的聲音，只能錄麥克風。":"Windows 不需要額外設定。錄的是主螢幕；只能錄麥克風，不包含電腦本身播放的聲音。"}</p></div>`;
+  clearInterval(window._recI);if(s.recording)window._recI=setInterval(async()=>{const x=await api("/api/record");if(!x.recording){clearInterval(window._recI);pageRecord(v);return}const e=$("#recT");if(e)e.textContent=fmtT(x.seconds)},1000)}
+function fmtT(s){return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
+async function recStart(){const b=event.target;for(let i=3;i>0;i--){b.textContent=`${i}…`;await new Promise(r=>setTimeout(r,1000))}
+  try{const r=await post("/api/record",{action:"start",mic:$("#recMic").checked,fps:$("#recFps").value});pageRecord($("#pageView"))}
+  catch(e){$("#recMsg").textContent=e.message;b.textContent="● 開始錄影（倒數 3 秒）"}}
+async function recStop(){$("#recMsg").textContent="存檔中…";try{const r=await post("/api/record",{action:"stop"});clearInterval(window._recI);
+  await pageRecord($("#pageView"));$("#recMsg").innerHTML=`✅ 已存好：${esc(r.name)}（${fmtT(r.seconds)}）　<a href="#" onclick='openFolder(${JSON.stringify(r.path)});return false'>打開資料夾</a>`}
+  catch(e){$("#recMsg").textContent=e.message}}
 
 /* ---------- 消除路人：塗抹遮罩 ---------- */
 function loadImg(file){return new Promise((ok,bad)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=bad;im.src=URL.createObjectURL(file)})}
@@ -253,12 +328,17 @@ async function pageSettings(v){
   v.innerHTML=`<h2>設定</h2>
   <div class="card"><h3>轉好的檔案放在哪裡</h3><div class="row"><input type="text" id="outDirIn" value="${esc(ENV.settings.output_dir)}" style="flex:1"><button class="btn sm" onclick="saveOut()">儲存</button></div></div>
   <div class="card"><h3>主題色</h3><div class="row">${Object.keys(THEMES).map(k=>`<button class="btn sm ${k===ENV.settings.theme?"":"light"}" onclick="setTheme('${k}');ENV.settings.theme='${k}';pageSettings($('#pageView'))">${k}</button>`).join("")}</div></div>
+  <div class="card" id="ctxCard"><h3>右鍵選單</h3><p class="muted">開啟後，在檔案上按右鍵就有「用轉檔工廠開啟」，選好要做的事就開始。</p><div id="ctxBody" class="muted">讀取中…</div></div>
   <div class="card"><h3>關於</h3><div class="muted">轉檔工廠 版本 ${esc(ENV.version)}</div>
    <div class="muted" style="margin-top:10px">已下載的模型：${Object.values(ENV.models).filter(m=>m.ready).map(m=>m.label).join("、")||"無"}</div></div>
   ${ENV.admin?`<div class="card"><h3>授權產生器（管理員）</h3><p class="muted">同事傳來機器碼後，在這裡產生激活碼回傳給他。激活碼綁定那台電腦、永久有效。</p>
    <div class="row"><input type="text" id="admName" placeholder="同事名字" style="max-width:160px"><input type="text" id="admMc" placeholder="機器碼，例如 A1B2-C3D4-E5F6-7890" style="flex:1"><button class="btn sm" onclick="issue()">產生</button></div>
    <div id="admOut" style="margin-top:10px"></div><div id="admLog" style="margin-top:14px"></div></div>`:""}`;
+  ctxDraw(await api("/api/context-menu").catch(()=>({supported:false})));
   if(ENV.admin)renderIssued(await api("/api/admin/issued"))}
+function ctxDraw(c){const b=$("#ctxBody");if(!b)return;if(!c.supported){$("#ctxCard").style.display="none";return}
+  b.innerHTML=`<div class="row" style="gap:10px"><b>${c.on?"✅ 已開啟":"未開啟"}</b><button class="btn sm ${c.on?"light":""}" onclick="ctxSet(${!c.on})">${c.on?"關閉":"開啟右鍵選單"}</button></div>${c.on?`<div style="margin-top:8px">${esc(c.where)}</div>`:""}`}
+async function ctxSet(on){try{ctxDraw(await post("/api/context-menu",{on}))}catch(e){alert(e.message)}}
 async function saveOut(){try{ENV.settings=await post("/api/settings",{output_dir:$("#outDirIn").value.trim()});$("#outdir").textContent=ENV.settings.output_dir;alert("已儲存")}catch(e){alert(e.message)}}
 async function issue(){try{const r=await post("/api/admin/issue",{name:$("#admName").value.trim(),machine:$("#admMc").value.trim()});
   $("#admOut").innerHTML=`<div class="muted">激活碼（複製傳給同事）：</div><div class="code">${esc(r.code)}</div><button class="btn sm light" style="margin-top:6px" onclick="navigator.clipboard.writeText('${esc(r.code)}');this.textContent='已複製'">複製</button>`;renderIssued(r.issued)}catch(e){alert(e.message)}}

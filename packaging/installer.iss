@@ -38,5 +38,9 @@ Source: "..\dist\轉檔工廠\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 Name: "{group}\轉檔工廠"; Filename: "{app}\轉檔工廠.exe"
 Name: "{autodesktop}\轉檔工廠"; Filename: "{app}\轉檔工廠.exe"; Tasks: desktopicon
 
+[Registry]
+; 解除安裝時，一併移除「用轉檔工廠開啟」右鍵選單（在設定頁開啟的）
+Root: HKCU; Subkey: "Software\Classes\*\shell\FormatFactory"; Flags: uninsdeletekey dontcreatekey
+
 [Run]
 Filename: "{app}\轉檔工廠.exe"; Description: "立即打開轉檔工廠"; Flags: nowait postinstall skipifsilent

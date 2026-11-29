@@ -34,7 +34,16 @@ def samples(d: Path) -> dict:
     m = Image.new("L", (1000, 700), 0)
     ImageDraw.Draw(m).rectangle((100, 100, 300, 200), fill=255)
     m.save(d / "mask.png")
-    return {"jpg": d / "a.jpg", "pdf": d / "a.pdf", "docx": d / "a.docx", "mp4": d / "a.mp4", "csv": d / "a.csv",
+    from docx import Document
+    from openpyxl import Workbook
+    doc = Document()
+    doc.add_paragraph("貴賓 {{姓名}}，團號 {{團號}}")
+    doc.save(d / "tpl.docx")
+    wb = Workbook()
+    wb.active.append(["團號", "姓名"])
+    wb.active.append(["PQ1", "王小明"])
+    wb.save(d / "list.xlsx")
+    return {"dir": d, "tpl": d / "tpl.docx", "list": d / "list.xlsx", "jpg": d / "a.jpg", "pdf": d / "a.pdf", "docx": d / "a.docx", "mp4": d / "a.mp4", "csv": d / "a.csv",
             "mask": d / "mask.png"}
 
 
@@ -80,6 +89,10 @@ def run() -> int:
         ("best_photos", [s["jpg"]], {"top": "3", "dedupe": True}),
         ("encoding_fix", [s["csv"]], {"target": "utf-8-sig"}),
         ("archive", [s["jpg"], s["pdf"]], {"mode": "7z", "password": "1234"}),
+        ("mail_merge", [s["tpl"], s["list"]], {"out": "pdf1"}),
+        ("big_files", [], {"folder": str(s["dir"]), "min_mb": "0", "top": "20"}),
+        ("dup_files", [], {"folder": str(s["dir"]), "min_kb": "0", "action": "report"}),
+        ("recipe_run", [s["jpg"]], {"recipe": "手機照片 → JPG → 縮小到 2000px"}),
     ]
     if models.is_ready("mdx"):
         cases.append(("vocal_separate", [s["mp4"]], {"want": "both", "fmt": "mp3"}))

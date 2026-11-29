@@ -35,6 +35,38 @@ def unquarantine():
         pass
 
 
+def open_args() -> list[str]:
+    """右鍵選單「用轉檔工廠開啟」帶進來的檔案。"""
+    if "--open" not in sys.argv:
+        return []
+    return [str(Path(a).resolve()) for a in sys.argv[sys.argv.index("--open") + 1:] if not a.startswith("--") and Path(a).exists()]
+
+
+def send_inbox(paths: list[str], wait: float = 40) -> bool:
+    import json
+    import urllib.request
+    end = time.time() + wait
+    while time.time() < end:
+        try:
+            req = urllib.request.Request(URL + "/api/inbox", data=json.dumps({"paths": paths}).encode(),
+                                         headers={"Content-Type": "application/json"})
+            return bool(json.loads(urllib.request.urlopen(req, timeout=3).read()).get("focused"))
+        except Exception:
+            time.sleep(0.5)
+    return False
+
+
+def first_instance() -> socket.socket | None:
+    """同時選很多檔案按右鍵時，Windows 會一次開好幾個程式；只讓第一個真的啟動，其他的把檔案交給它。"""
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", PORT + 2))
+        return s
+    except OSError:
+        s.close()
+        return None
+
+
 def start_server():
     import app as server
     threading.Thread(target=server.serve, daemon=True).start()
@@ -51,11 +83,17 @@ def main():
     if "--selftest" in sys.argv:
         import selftest
         sys.exit(selftest.run())
-    if port_open():  # 已經開著：再打開一個視窗就好
-        webbrowser.open(URL)
+    paths = open_args()
+    lock = None if port_open() else first_instance()
+    if lock is None:  # 已經開著（或正在開）：把檔案交給它，並把視窗叫到前面
+        if not send_inbox(paths):  # 沒有程式視窗（用瀏覽器開的）→ 開瀏覽器
+            webbrowser.open(URL)
         return
     threading.Thread(target=unquarantine, daemon=True).start()
     start_server()
+    if paths:
+        import app as server
+        server.INBOX.extend(paths)
     try:
         import webview
         webview.settings["ALLOW_DOWNLOADS"] = True

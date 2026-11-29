@@ -26,10 +26,12 @@ from core.common import (ASSET_KINDS, BASE, DATA, MY_ASSETS, VERSION, UserError,
                          load_settings, output_dir, save_settings, soffice_path)
 import tools
 from tools.base import Ctx
+from tools.batchc import all_recipes
+from core import desktop
 
 PORT, PHONE_PORT = 8765, 8766
 UPDATE_URL = "https://api.github.com/repos/chilltour-pq/format-factory/releases/latest"
-BATCH = {"best_photos", "add_logo", "social_crop", "id_photo", "photo_filter", "msg_compress", "photo_organize", "dup_photos",
+BATCH = {"recipe_run", "best_photos", "add_logo", "social_crop", "id_photo", "photo_filter", "msg_compress", "photo_organize", "dup_photos",
          "batch_rename", "long_image", "grid_collage", "strip_gps", "image_resize"}
 
 app = Flask(__name__, static_folder=None)
@@ -95,7 +97,7 @@ def static_files(p):
 def env():
     s = load_settings()
     return jsonify(tools=tools.public_tools(), ffmpeg=bool(ffmpeg_path()), soffice=bool(soffice_path()),
-                   settings=s, version=VERSION, models=models.status(), activated=lic.is_activated(),
+                   settings=s, recipes=all_recipes(), version=VERSION, models=models.status(), activated=lic.is_activated(),
                    machine=lic.machine_code(), admin=lic.is_admin() and is_local(), local=is_local(),
                    asset_kinds=ASSET_KINDS, platform=sys.platform, need_pair=not is_local() and request.cookies.get("ff_pair") != PAIR["token"])
 
@@ -159,7 +161,9 @@ def create_job():
     if not t or not t.get("fn"):
         return jsonify(error="沒有這個功能"), 400
     up = request.files.getlist("files")
-    if not up and not t.get("nofiles"):
+    local_paths = [Path(x) for x in request.form.getlist("paths") if x] if is_local() else []
+    local_paths = [x for x in local_paths if x.is_file()]
+    if not up and not local_paths and not t.get("nofiles"):
         return jsonify(error="請先放入檔案"), 400
     opts = {k[4:]: v for k, v in request.form.items() if k.startswith("opt_")}
     for o in t["opts"]:
@@ -179,6 +183,11 @@ def create_job():
         p = base / f"{i:03d}" / clean_name(f.filename)
         p.parent.mkdir()
         f.save(p)
+        saved.append(p)
+    for i, x in enumerate(local_paths, len(up)):  # 右鍵選單送來的檔案：複製一份來處理，原檔不動
+        p = base / f"{i:03d}" / x.name
+        p.parent.mkdir()
+        shutil.copy2(x, p)
         saved.append(p)
     groups = [saved] if (t.get("multi") or t.get("nofiles") or tid in BATCH) else [[f] for f in saved]
     ids = []
@@ -241,6 +250,90 @@ def download(jid, idx):
                     zf.write(x, x.relative_to(p.parent))
         return send_file(z, as_attachment=True, download_name=z.name)
     return send_file(p, as_attachment=True, download_name=p.name)
+
+
+@app.get("/api/recipes")
+def recipes_get():
+    return jsonify(all_recipes())
+
+
+@app.post("/api/recipes")
+def recipes_save():
+    rs = (request.json or {}).get("recipes") or []
+    clean = []
+    for r in rs:
+        name = str(r.get("name") or "").strip()[:60]
+        steps = [{"tool": st["tool"], "opts": dict(st.get("opts") or {})} for st in r.get("steps") or []
+                 if st.get("tool") in tools.TOOL_MAP]
+        if name and steps:
+            clean.append({"name": name, "steps": steps})
+    s = load_settings()
+    s["recipes"] = clean
+    save_settings(s)
+    return jsonify(all_recipes())
+
+
+@app.post("/api/pick-folder")
+def pick_folder():
+    if not is_local():
+        return jsonify(ok=False)
+    return jsonify(path=desktop.pick_folder())
+
+
+INBOX: list[str] = []
+
+
+@app.post("/api/inbox")
+def inbox_put():
+    if not is_local():
+        return jsonify(ok=False), 403
+    INBOX.extend(str(x) for x in (request.json or {}).get("paths", []) if Path(str(x)).exists())
+    return jsonify(ok=True, focused=desktop.focus_window())
+
+
+@app.get("/api/inbox")
+def inbox_get():
+    out = []
+    for x in INBOX:
+        p = Path(x)
+        if p.is_dir():
+            out += [{"path": str(f), "name": f.name, "size": f.stat().st_size} for f in sorted(p.rglob("*"))
+                    if f.is_file() and not f.name.startswith(".")][:500]
+        elif p.is_file():
+            out.append({"path": str(p), "name": p.name, "size": p.stat().st_size})
+    INBOX.clear()
+    return jsonify(out)
+
+
+@app.get("/api/context-menu")
+def ctxmenu_get():
+    return jsonify(desktop.context_menu_status())
+
+
+@app.post("/api/context-menu")
+def ctxmenu_set():
+    try:
+        return jsonify(desktop.context_menu_set(bool((request.json or {}).get("on"))))
+    except Exception as e:  # noqa
+        return jsonify(error=f"設定失敗：{e}"), 400
+
+
+@app.get("/api/record")
+def record_status():
+    return jsonify(desktop.REC.status())
+
+
+@app.post("/api/record")
+def record_ctl():
+    j = request.json or {}
+    try:
+        if j.get("action") == "start":
+            return jsonify(desktop.REC.start(output_dir(), mic=bool(j.get("mic")), fps=int(j.get("fps") or 30)))
+        if j.get("action") == "devices":
+            return jsonify(desktop.REC.devices())
+        return jsonify(desktop.REC.stop())
+    except UserError as e:
+        return jsonify(error=str(e)), 400
 
 
 @app.post("/api/save-image")

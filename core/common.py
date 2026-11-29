@@ -141,13 +141,15 @@ def out_name(outdir: Path, stem: str, ext: str) -> Path:
 
 
 def out_folder(outdir: Path, name: str) -> Path:
-    p = outdir / name
-    i = 1
-    while p.exists():
-        p = outdir / f"{name} ({i})"
-        i += 1
-    p.mkdir(parents=True)
-    return p
+    outdir.mkdir(parents=True, exist_ok=True)
+    i = 0
+    while True:  # 兩個工作同時建同名資料夾時不會撞
+        p = outdir / (name if i == 0 else f"{name} ({i})")
+        try:
+            p.mkdir()
+            return p
+        except FileExistsError:
+            i += 1
 
 
 def tmpdir() -> Path:
