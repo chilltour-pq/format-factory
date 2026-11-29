@@ -9,6 +9,9 @@ import time
 import webbrowser
 from pathlib import Path
 
+# 語音（ctranslate2）和辨識（onnxruntime）在 Mac 上可能各帶一份 OpenMP，避免互相卡住
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}"
 

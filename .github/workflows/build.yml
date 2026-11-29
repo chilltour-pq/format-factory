@@ -20,6 +20,7 @@ jobs:
         os: [macos-latest, windows-latest]
         variant: [normal, offline]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8

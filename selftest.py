@@ -78,13 +78,25 @@ def run() -> int:
     if models.is_ready("superres"):
         cases.append(("upscale", [s["jpg"]], {"scale": "2"}))
     fails = 0
+    import os
+    import threading
+    import time as _t
     for tid, files, opts in cases:
+        print("開始", tid, flush=True)
+        t0 = _t.time()
+        done_evt = threading.Event()
+
+        def watchdog(name=tid, ev=done_evt):  # 卡住超過 5 分鐘就判定失敗並結束，才看得到是哪一項
+            if not ev.wait(300):
+                print("TIMEOUT 卡住超過 5 分鐘：", name, flush=True)
+                os._exit(3)
+        threading.Thread(target=watchdog, daemon=True).start()
         t = tools.TOOL_MAP[tid]
         c = Ctx(files=list(files), outdir=out, opts=dict(opts), progress=lambda *_: None)
         try:
             res = t["fn"](c)
             ok = all(Path(r).exists() for r in res)
-            print(("OK  " if ok else "FAIL"), tid, [Path(r).name for r in res], c.notes, flush=True)
+            print(("OK  " if ok else "FAIL"), tid, [Path(r).name for r in res], c.notes, f"{_t.time() - t0:.0f}秒", flush=True)
             fails += 0 if ok else 1
         except Exception as e:
             # 沒有說話聲的測試影片，語音功能回報「聽不到」也算正常
@@ -94,6 +106,8 @@ def run() -> int:
             fails += 1
             print("FAIL", tid, e, flush=True)
             traceback.print_exc()
+        finally:
+            done_evt.set()
     shutil.rmtree(d, ignore_errors=True)
     print("失敗數：", fails)
     return 1 if fails else 0
