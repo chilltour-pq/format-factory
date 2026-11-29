@@ -44,3 +44,5 @@ Root: HKCU; Subkey: "Software\Classes\*\shell\FormatFactory"; Flags: uninsdelete
 
 [Run]
 Filename: "{app}\轉檔工廠.exe"; Description: "立即打開轉檔工廠"; Flags: nowait postinstall skipifsilent
+; 自動更新（安靜安裝）完成後自動重新打開
+Filename: "{app}\轉檔工廠.exe"; Flags: nowait; Check: WizardSilent

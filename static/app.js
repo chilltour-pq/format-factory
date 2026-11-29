@@ -32,9 +32,25 @@ async function init(){
   if(!ENV.activated){showActivation();return}
   banners();renderCats();renderGrid();poll();loadAssets();
   if(ENV.local&&!window._inbox)window._inbox=setInterval(checkInbox,1500);
-  api("/api/update-check").then(u=>{if(u.update){const b=document.createElement("div");b.className="banner";
-    b.innerHTML=`有新版本 ${esc(u.latest)}（目前 ${esc(u.current)}）<a href="${esc(u.url)}" target="_blank">前往下載</a>`;$("#banners").prepend(b)}}).catch(()=>{});
+  api("/api/update-check").then(u=>{if(!u.update)return;window.UPD=u;const b=document.createElement("div");b.className="banner";b.id="updBanner";
+    b.innerHTML=`🎉 有新版本 ${esc(u.latest)}（目前 ${esc(u.current)}）${u.auto?`<button class="btn sm" onclick="showUpdate()">立即更新</button>`:""}<a href="${esc(u.url)}" target="_blank">${u.auto?"看更新內容":"前往下載"}</a>`;$("#banners").prepend(b)}).catch(()=>{});
 }
+function showUpdate(){const u=window.UPD;
+  $("#overlay").innerHTML=`<div class="overlay"><div class="box" style="max-width:560px"><h2>更新到 ${esc(u.latest)}</h2>
+   <div class="muted" style="white-space:pre-wrap;max-height:220px;overflow:auto;line-height:1.7;margin:8px 0 14px">${esc(u.notes||"")}</div>
+   <p class="muted">會下載約 ${u.size_mb} MB。下載時可以繼續用；下載完按「安裝」，程式會關掉、裝好後自動重新打開。設定、素材、配方、已下載的模型都會保留。</p>
+   <div class="bar" style="margin:14px 0 6px"><i id="ubar" style="width:0%"></i></div><div class="msg" id="umsg"></div>
+   <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="ugo" onclick="updGo()">開始下載</button><button class="btn light" onclick="$('#overlay').innerHTML=''">稍後再說</button></div></div></div>`;
+  updPoll()}
+async function updGo(){const g=$("#ugo");if(g.dataset.ready){g.disabled=true;$("#umsg").textContent="準備安裝…";
+    try{await post("/api/update/install");$("#umsg").textContent="安裝中，程式會自動關閉再重新打開（約 1 分鐘）。"}catch(e){$("#umsg").textContent=e.message;g.disabled=false}return}
+  try{await post("/api/update/start");g.disabled=true;g.textContent="下載中…";updPoll()}catch(e){$("#umsg").textContent=e.message}}
+async function updPoll(){clearTimeout(window._updT);let s;try{s=await api("/api/update/status")}catch(e){return}
+  const bar=$("#ubar"),m=$("#umsg"),g=$("#ugo");if(!bar)return;
+  bar.style.width=Math.round((s.progress||0)*100)+"%";m.textContent=s.msg||"";
+  if(s.status==="downloading"){g.disabled=true;g.textContent="下載中…";window._updT=setTimeout(updPoll,1000)}
+  else if(s.status==="ready"){g.disabled=false;g.dataset.ready="1";g.textContent="安裝並重新打開"}
+  else if(s.status==="error"){g.disabled=false;g.textContent="重新下載"}}
 function banners(){let b="";
   if(!ENV.soffice)b+=`<div class="banner">Office 轉換元件沒有找到，Word／Excel／PPT 相關功能暫時不能用。請重新安裝轉檔工廠。</div>`;
   if(!ENV.ffmpeg)b+=`<div class="banner">影片引擎沒有找到，影片相關功能暫時不能用。請重新安裝轉檔工廠。</div>`;

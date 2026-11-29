@@ -27,7 +27,7 @@ from core.common import (ASSET_KINDS, BASE, DATA, MY_ASSETS, VERSION, UserError,
 import tools
 from tools.base import Ctx
 from tools.batchc import all_recipes
-from core import desktop
+from core import desktop, updater
 
 PORT, PHONE_PORT = 8765, 8766
 UPDATE_URL = "https://api.github.com/repos/chilltour-pq/format-factory/releases/latest"
@@ -506,13 +506,44 @@ def update_check():
             req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "FormatFactory", "Accept": "application/vnd.github+json"})
             with urllib.request.urlopen(req, timeout=6) as r:
                 d = json.loads(r.read())
-            _UPD["data"] = {"latest": d.get("tag_name", ""), "url": d.get("html_url", ""), "notes": (d.get("body") or "")[:600]}
+            _UPD["data"] = {"latest": d.get("tag_name", ""), "url": d.get("html_url", ""), "notes": (d.get("body") or "")[:600],
+                            "assets": [{"name": a["name"], "size": a.get("size"), "url": a["browser_download_url"]}
+                                       for a in d.get("assets", [])]}
         except Exception:
             _UPD["data"] = None
     d = _UPD["data"]
     if d and _ver(d["latest"]) > _ver(VERSION):
-        return jsonify(update=True, current=VERSION, **d)
+        a = updater.pick_asset(d.get("assets", []))
+        info = {k: v for k, v in d.items() if k != "assets"}
+        return jsonify(update=True, current=VERSION, auto=bool(a and updater.can_auto() and is_local()),
+                       size_mb=round((a or {}).get("size", 0) / 1048576), **info)
     return jsonify(update=False, current=VERSION)
+
+
+@app.post("/api/update/start")
+def update_start():
+    d = _UPD["data"]
+    a = updater.pick_asset((d or {}).get("assets", []))
+    if not is_local() or not a or not updater.can_auto():
+        return jsonify(error="這台電腦不能自動更新，請到下載頁下載"), 400
+    updater.start(a)
+    return jsonify(updater.STATE)
+
+
+@app.get("/api/update/status")
+def update_status():
+    return jsonify(updater.STATE)
+
+
+@app.post("/api/update/install")
+def update_install():
+    if not is_local():
+        return jsonify(error="只能在電腦上更新"), 403
+    try:
+        updater.install()
+    except UserError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(updater.STATE)
 
 
 # ---------------------------------------------------------------- 手機連線
