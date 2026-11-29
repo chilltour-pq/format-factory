@@ -32,13 +32,13 @@ Copy-Item $loRoot "$INT\libreoffice" -Recurse
 Get-ChildItem "$INT\libreoffice" -Filter *.msi | Remove-Item
 
 # 4. 離線版：放入模型
-$NAME = "轉檔工廠安裝程式_Windows_v$VER"
+$NAME = "FormatFactory_Windows_Setup_v$VER"  # GitHub 下載檔名不能有中文
 if ($Offline) {
   $env:FF_DATA_DIR = "C:\ffdata"
   python selftest.py --download-only
   if ($LASTEXITCODE -ne 0) { throw "模型下載失敗" }
   Copy-Item C:\ffdata\models "$INT\models" -Recurse
-  $NAME = "轉檔工廠安裝程式_Windows_v${VER}_離線完整版"
+  $NAME = "FormatFactory_Windows_Setup_v${VER}_Offline"
   Remove-Item Env:FF_DATA_DIR
 }
 

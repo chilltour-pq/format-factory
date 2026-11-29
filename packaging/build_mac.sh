@@ -30,11 +30,11 @@ cp -R "$MNT/LibreOffice.app" "$RES/libreoffice/"
 hdiutil detach "$MNT" -quiet
 
 # 4. 離線版：放入模型
-NAME="轉檔工廠_Mac_v$VER"
+NAME="FormatFactory_Mac_v$VER"  # GitHub 下載檔名不能有中文
 if [ "${1:-}" = "offline" ]; then
   FF_DATA_DIR=/tmp/ffdata python selftest.py --download-only
   cp -R /tmp/ffdata/models "$RES/models"
-  NAME="轉檔工廠_Mac_v${VER}_離線完整版"
+  NAME="FormatFactory_Mac_v${VER}_Offline"
 fi
 
 # 5. 重新簽章（沒有付費簽章，用本機簽章，第一次打開要到設定裡按「強制打開」）
