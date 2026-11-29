@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VER=$(python -c "import sys;sys.path.insert(0,'.');from core.common import VERSION;print(VERSION)")
-export MACOSX_DEPLOYMENT_TARGET=13.0
+export MACOSX_DEPLOYMENT_TARGET=14.0
 mkdir -p vendor
 
 # 1. 影片引擎 ffmpeg（要有字幕功能 libass）
@@ -52,5 +52,9 @@ STAGE=/tmp/dmg_stage; rm -rf "$STAGE"; mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/應用程式"
 cp packaging/安裝說明_Mac.txt "$STAGE/"
-hdiutil create -volname "轉檔工廠" -srcfolder "$STAGE" -ov -format UDZO "dist/$NAME.dmg"
+for try in 1 2 3 4 5; do  # GitHub 的 Mac 主機偶爾會「Resource busy」，等一下再試
+  hdiutil create -volname "轉檔工廠" -srcfolder "$STAGE" -ov -format UDZO "dist/$NAME.dmg" && break
+  echo "hdiutil 第 $try 次失敗，20 秒後重試"; sleep 20
+done
+[ -f "dist/$NAME.dmg" ]
 ls -la dist/*.dmg

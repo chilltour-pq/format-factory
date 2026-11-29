@@ -1,7 +1,7 @@
 # 轉檔工廠
 
 公司內部用的本機轉檔工具：文檔、圖片、社群素材、影片音訊、PDF 工具箱、自動化，共 66 個功能。
-檔案只在自己的電腦上處理，不會上傳。Mac（Apple 晶片，macOS 13 以上）和 Windows 都能用。
+檔案只在自己的電腦上處理，不會上傳。Mac（Apple 晶片，macOS 14 以上）和 Windows 都能用。
 
 ## 給同事
 到 Releases 下載最新版：Mac 用 `.dmg`，Windows 用 `.exe`。安裝說明在 `packaging/安裝說明_*.txt`。

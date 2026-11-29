@@ -33,4 +33,4 @@ if sys.platform == "darwin":
     app = BUNDLE(coll, name="轉檔工廠.app", icon=icon if Path(icon).exists() else None,
                  bundle_identifier="tw.formatfactory.app",
                  info_plist={"CFBundleDisplayName": "轉檔工廠", "CFBundleShortVersionString": "1.0.0",
-                             "LSMinimumSystemVersion": "13.0", "NSHighResolutionCapable": True})
+                             "LSMinimumSystemVersion": "14.0", "NSHighResolutionCapable": True})
