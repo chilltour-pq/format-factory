@@ -1,6 +1,7 @@
 # 自動產生安裝檔：
 #  - 每次推上程式：產生一般版安裝檔（在 Actions 頁面下載測試）
-#  - 打上版本標籤（例如 v1.0.1）：另外產生離線完整版，並發布到 Releases（同事的程式會收到更新提醒）
+#  - 說明文字含 [release]（或打版本標籤）：另外產生離線完整版，並以 core/common.py 的 VERSION 發布到 Releases
+#    （同事的程式會收到更新提醒）
 name: 打包安裝檔
 on:
   push:
@@ -19,18 +20,20 @@ jobs:
         os: [macos-latest, windows-latest]
         variant: [normal, offline]
     runs-on: ${{ matrix.os }}
+    env:
+      RELEASE: ${{ startsWith(github.ref, 'refs/tags/') || contains(github.event.head_commit.message, '[release]') }}
     steps:
       - name: 跳過（離線版只在發布版本時做）
-        if: matrix.variant == 'offline' && !startsWith(github.ref, 'refs/tags/')
+        if: matrix.variant == 'offline' && env.RELEASE != 'true'
         run: echo skip
       - uses: actions/checkout@v4
-        if: matrix.variant == 'normal' || startsWith(github.ref, 'refs/tags/')
+        if: matrix.variant == 'normal' || env.RELEASE == 'true'
       - uses: actions/setup-python@v5
-        if: matrix.variant == 'normal' || startsWith(github.ref, 'refs/tags/')
+        if: matrix.variant == 'normal' || env.RELEASE == 'true'
         with:
           python-version: "3.12"
       - name: 安裝套件
-        if: matrix.variant == 'normal' || startsWith(github.ref, 'refs/tags/')
+        if: matrix.variant == 'normal' || env.RELEASE == 'true'
         shell: bash
         run: |
           python -m pip install --upgrade pip
@@ -38,17 +41,17 @@ jobs:
           pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python || true
           pip install --force-reinstall --no-deps opencv-contrib-python-headless==4.14.0.94
       - name: 打包 Mac
-        if: runner.os == 'macOS' && (matrix.variant == 'normal' || startsWith(github.ref, 'refs/tags/'))
+        if: runner.os == 'macOS' && (matrix.variant == 'normal' || env.RELEASE == 'true')
         run: bash packaging/build_mac.sh ${{ matrix.variant == 'offline' && 'offline' || '' }}
       - name: 安裝 Inno Setup
-        if: runner.os == 'Windows' && (matrix.variant == 'normal' || startsWith(github.ref, 'refs/tags/'))
+        if: runner.os == 'Windows' && (matrix.variant == 'normal' || env.RELEASE == 'true')
         run: choco install innosetup -y --no-progress
       - name: 打包 Windows
-        if: runner.os == 'Windows' && (matrix.variant == 'normal' || startsWith(github.ref, 'refs/tags/'))
+        if: runner.os == 'Windows' && (matrix.variant == 'normal' || env.RELEASE == 'true')
         shell: pwsh
         run: ./packaging/build_win.ps1 ${{ matrix.variant == 'offline' && '-Offline' || '' }}
       - name: 上傳到 Actions（測試用下載）
-        if: matrix.variant == 'normal' || startsWith(github.ref, 'refs/tags/')
+        if: matrix.variant == 'normal' || env.RELEASE == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: 安裝檔-${{ runner.os }}-${{ matrix.variant }}
@@ -56,10 +59,18 @@ jobs:
             dist/*.dmg
             dist/*.exe
           retention-days: 14
+      - name: 讀版本號
+        if: env.RELEASE == 'true'
+        id: ver
+        shell: bash
+        run: echo "v=$(python -c "import sys;sys.path.insert(0,'.');from core.common import VERSION;print(VERSION)")" >> "$GITHUB_OUTPUT"
       - name: 發布到 Releases
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.RELEASE == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: 轉檔工廠 v${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
           files: |
             dist/*.dmg
             dist/*.exe
