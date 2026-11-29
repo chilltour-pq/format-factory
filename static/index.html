@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轉檔工廠</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<aside class="side">
+  <div class="logo">轉檔工廠</div>
+  <div class="tag">檔案只在你的電腦上處理</div>
+  <div class="switch"><span class="on">轉檔工具</span><span class="soon" title="第 2 階段推出">設計室<small>即將推出</small></span></div>
+  <input class="search" id="q" placeholder="搜尋功能，例如：HEIC、合併">
+  <div id="cats"></div>
+  <div class="sep"></div>
+  <div class="cat" data-page="assets" onclick="showPage('assets')">我的素材</div>
+  <div class="cat" data-page="settings" onclick="showPage('settings')">設定</div>
+  <div class="side-foot">
+    主題色：<b id="themeName"></b>
+    <div class="swatches" id="swatches"></div>
+    轉好的檔案都在<br><b id="outdir" style="color:var(--ink);word-break:break-all"></b>
+    <div style="margin-top:8px"><button class="btn light sm" onclick="openFolder()">打開資料夾</button></div>
+  </div>
+</aside>
+<main id="main">
+  <div id="banners"></div>
+  <section id="toolsView">
+    <h2 id="catTitle"></h2>
+    <div id="grid"></div>
+    <section class="work" id="work">
+      <div class="work-head"><span id="wIc" style="font-size:22px"></span><h3 id="wName"></h3>
+        <button class="x" onclick="closeTool()" title="關閉" aria-label="關閉">✕</button></div>
+      <div class="cols">
+        <div id="dropCol">
+          <div class="drop" id="drop"><b>把檔案拖進來</b>或點這裡選檔案（可一次選很多個）<small id="accept"></small></div>
+          <input type="file" id="picker" multiple hidden>
+          <ul class="files" id="files"></ul>
+        </div>
+        <div>
+          <div id="opts"></div>
+          <button class="btn" id="go" onclick="start()">開始</button>
+        </div>
+      </div>
+    </section>
+  </section>
+  <section id="pageView" style="display:none"></section>
+  <div class="jobs-head"><h2>處理紀錄</h2><button class="btn light sm" onclick="clearJobs()">清除已完成</button></div>
+  <div id="jobs"><div class="empty">還沒有處理紀錄。</div></div>
+</main>
+<div id="overlay"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

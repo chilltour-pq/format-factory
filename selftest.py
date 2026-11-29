@@ -1,0 +1,98 @@
+"""自我測試：打包後在 GitHub 上跑，確認每台電腦都會用到的元件都有包進去。
+用法：轉檔工廠 --selftest   （加 --models 會先下載模型再測語音、去背）"""
+from __future__ import annotations
+
+import shutil
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+
+def samples(d: Path) -> dict:
+    import subprocess
+    import pymupdf
+    from PIL import Image, ImageDraw, ImageFont
+    from core.common import FONT_REG, ffmpeg_path
+    f = ImageFont.truetype(str(FONT_REG), 40)
+    im = Image.new("RGB", (1000, 700), "white")
+    ImageDraw.Draw(im).text((60, 80), "供應商報價 1,800,000 VND\n测试简体文字", font=f, fill="black")
+    im.save(d / "a.jpg", quality=92)
+    doc = pymupdf.open()
+    p = doc.new_page()
+    p.insert_image(p.rect, filename=str(d / "a.jpg"))
+    doc.save(d / "a.pdf")
+    import docx
+    w = docx.Document()
+    w.add_paragraph("芽庄机场接机，入住酒店")
+    w.save(d / "a.docx")
+    ff = ffmpeg_path()
+    subprocess.run([ff, "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25", "-f", "lavfi", "-i", "sine=frequency=440",
+                    "-t", "3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(d / "a.mp4")],
+                   capture_output=True)
+    return {"jpg": d / "a.jpg", "pdf": d / "a.pdf", "docx": d / "a.docx", "mp4": d / "a.mp4"}
+
+
+def run() -> int:
+    import os
+    log = os.environ.get("FF_SELFTEST_LOG")
+    if log:  # Windows 視窗程式看不到輸出，寫到檔案
+        sys.stdout = sys.stderr = open(log, "w", encoding="utf-8", buffering=1)
+    import tools
+    from core import models
+    from core.common import ffmpeg_path, soffice_path
+    from tools.base import Ctx
+    if "--models" in sys.argv:
+        for m in ("whisper", "rembg", "superres"):
+            print("下載模型", m, flush=True)
+            models._download(m)
+    d = Path(tempfile.mkdtemp())
+    out = d / "out"
+    out.mkdir()
+    s = samples(d)
+    print("ffmpeg:", ffmpeg_path())
+    print("soffice:", soffice_path())
+    cases = [
+        ("office_to_pdf", [s["docx"]], {}),
+        ("chinese_convert", [s["docx"]], {"mode": "s2twp", "travel": True}),
+        ("ocr", [s["pdf"]], {"txt": True}),
+        ("pdf_compress_lossless", [s["pdf"]], {"strip_meta": True}),
+        ("pdf_watermark", [s["pdf"]], {"mode": "text", "text": "內部資料", "layout": "tile", "opacity": "20", "size": "40"}),
+        ("image_convert", [s["jpg"]], {"target": "png"}),
+        ("social_crop", [s["jpg"]], {"r_4x5": True, "mode": "smart"}),
+        ("video_compress", [s["mp4"]], {"height": "360", "quality": "small"}),
+        ("video_cover", [s["mp4"]], {"title": "測試封面", "time": "1", "ratio": "9x16", "pos": "bottom"}),
+        ("ppt_to_video", [s["pdf"]], {"secs": "1", "size": "1280x720"}),
+        ("qr_code", [], {"content": "https://example.com"}),
+    ]
+    if models.is_ready("whisper"):
+        cases += [("speech_to_text", [s["mp4"]], {"lang": "zh", "script": "tw"}),
+                  ("video_subtitle", [s["mp4"]], {"lang": "zh", "script": "tw", "burn": True})]
+    if models.is_ready("rembg"):
+        cases.append(("remove_bg", [s["jpg"]], {"bg": "white"}))
+    if models.is_ready("superres"):
+        cases.append(("upscale", [s["jpg"]], {"scale": "2"}))
+    fails = 0
+    for tid, files, opts in cases:
+        t = tools.TOOL_MAP[tid]
+        c = Ctx(files=list(files), outdir=out, opts=dict(opts), progress=lambda *_: None)
+        try:
+            res = t["fn"](c)
+            ok = all(Path(r).exists() for r in res)
+            print(("OK  " if ok else "FAIL"), tid, [Path(r).name for r in res], c.notes, flush=True)
+            fails += 0 if ok else 1
+        except Exception as e:
+            # 沒有說話聲的測試影片，語音功能回報「聽不到」也算正常
+            if tid in ("speech_to_text", "video_subtitle") and "聽不到" in str(e):
+                print("OK  ", tid, "（測試影片沒有人聲，回報正確）", flush=True)
+                continue
+            fails += 1
+            print("FAIL", tid, e, flush=True)
+            traceback.print_exc()
+    shutil.rmtree(d, ignore_errors=True)
+    print("失敗數：", fails)
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

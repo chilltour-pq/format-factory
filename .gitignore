@@ -1,0 +1,9 @@
+# 授權私鑰絕對不能放上 GitHub
+admin/
+*.pem
+__pycache__/
+build/
+dist/
+vendor/
+*.pyc
+.DS_Store
