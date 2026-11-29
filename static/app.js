@@ -73,6 +73,7 @@ function optHTML(o){const id="o_"+o.key,dv=o.default??"";
   else if(o.type==="asset"){const list=ASSETS.filter(a=>a.kind===o.kind);
     h=`<div class="asset-row"><select id="${id}"><option value="">${list.length?"不使用／從我的素材選…":"（我的素材裡還沒有）"}</option>${list.map((a,i)=>`<option value="${esc(a.id)}" ${i===0&&!/可不選/.test(o.label)?"selected":""}>${esc(a.name)}${a.shared?"（共用）":""}</option>`).join("")}</select>
       <label class="btn light sm" style="cursor:pointer;white-space:nowrap">上傳<input type="file" hidden id="x_${o.key}" accept="${o.accept.map(a=>"."+a).join(",")}" onchange="pickedExtra('${o.key}',this)"></label></div><div class="muted" id="xn_${o.key}"></div>`}
+  else if(o.type==="mask")h=`<button class="btn light sm" type="button" onclick="openMask('${o.key}')">🖌️ 塗抹要消除的地方</button><div class="muted" id="xn_${o.key}">先放一張照片，再按這裡塗抹。</div>`;
   else if(o.type==="textarea")h=`<textarea id="${id}" rows="4" placeholder="${esc(o.placeholder||"")}">${esc(dv)}</textarea>`;
   else h=`<input type="${o.type}" id="${id}" value="${esc(dv)}" placeholder="${esc(o.placeholder||"")}" ${o.min!=null?`min="${o.min}"`:""} ${o.max!=null?`max="${o.max}"`:""} ${o.step?`step="${o.step}"`:""}>`;
   return `<div class="opt" data-show="${o.show||""}"><label for="${id}">${esc(o.label)}</label>${h}</div>`}
@@ -148,7 +149,90 @@ async function clearJobs(){await post("/api/clear");poll()}
 // ---------------- 頁面：我的素材、設定、手機、自動資料夾
 async function loadAssets(){try{ASSETS=await api("/api/assets")}catch(e){ASSETS=[]}}
 function showPage(p){page=p;closeTool();$("#toolsView").style.display="none";const v=$("#pageView");v.style.display="";renderCats();
-  ({assets:pageAssets,settings:pageSettings,phone:pagePhone,watch:pageWatch})[p](v)}
+  ({assets:pageAssets,settings:pageSettings,phone:pagePhone,watch:pageWatch,annotate:pageAnnotate})[p](v)}
+
+/* ---------- 消除路人：塗抹遮罩 ---------- */
+function loadImg(file){return new Promise((ok,bad)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=bad;im.src=URL.createObjectURL(file)})}
+async function openMask(key){
+  if(!files.length){alert("請先放一張照片");return}
+  const im=await loadImg(files[0]).catch(()=>null);if(!im){alert("這張照片在預覽裡打不開，請先轉成 JPG");return}
+  const ov=document.createElement("div");ov.className="overlay show";ov.id="maskOv";
+  ov.innerHTML=`<div class="modal" style="max-width:min(1100px,96vw);width:auto">
+   <h3>把要消除的東西塗起來</h3><p class="muted">塗得比東西稍微大一點效果最好。</p>
+   <div class="row" style="gap:10px;margin:8px 0;flex-wrap:wrap">筆刷大小 <input type="range" id="mkSize" min="5" max="150" value="40">
+    <label><input type="radio" name="mkMode" value="draw" checked> 塗抹</label><label><input type="radio" name="mkMode" value="erase"> 橡皮擦</label>
+    <button class="btn light sm" id="mkUndo">↶ 復原</button><button class="btn light sm" id="mkClear">全部清掉</button></div>
+   <div style="position:relative;display:inline-block;max-width:100%;touch-action:none"><img id="mkImg" style="display:block;max-width:100%;max-height:68vh">
+    <canvas id="mkCv" style="position:absolute;inset:0;width:100%;height:100%;cursor:crosshair"></canvas></div>
+   <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn light" id="mkCancel">取消</button><button class="btn" id="mkOk">用這個範圍</button></div></div>`;
+  document.body.appendChild(ov);
+  const img=$("#mkImg"),cv=$("#mkCv");img.src=im.src;cv.width=im.naturalWidth;cv.height=im.naturalHeight;
+  const g=cv.getContext("2d");const hist=[];let down=false,last=null;
+  const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+  const brush=()=>+$("#mkSize").value*cv.width/cv.getBoundingClientRect().width;
+  const line=(a,b)=>{g.globalCompositeOperation=document.querySelector("[name=mkMode]:checked").value==="erase"?"destination-out":"source-over";
+    g.strokeStyle="rgba(255,40,80,.55)";g.lineCap=g.lineJoin="round";g.lineWidth=brush();g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()};
+  cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);hist.push(g.getImageData(0,0,cv.width,cv.height));if(hist.length>20)hist.shift();last=pt(e);line(last,last)};
+  cv.onpointermove=e=>{if(!down)return;const p=pt(e);line(last,p);last=p};
+  cv.onpointerup=()=>{down=false};
+  $("#mkUndo").onclick=()=>{const h=hist.pop();if(h)g.putImageData(h,0,0)};
+  $("#mkClear").onclick=()=>{hist.push(g.getImageData(0,0,cv.width,cv.height));g.clearRect(0,0,cv.width,cv.height)};
+  $("#mkCancel").onclick=()=>ov.remove();
+  $("#mkOk").onclick=()=>{const d=g.getImageData(0,0,cv.width,cv.height).data;let n=0;
+    const m=document.createElement("canvas");m.width=cv.width;m.height=cv.height;const mg=m.getContext("2d");const md=mg.createImageData(cv.width,cv.height);
+    for(let i=0;i<d.length;i+=4){const v=d[i+3]>20?255:0;if(v)n++;md.data[i]=md.data[i+1]=md.data[i+2]=v;md.data[i+3]=255}
+    if(!n){alert("還沒塗到任何地方");return}
+    mg.putImageData(md,0,0);m.toBlob(b=>{EXTRA[key]=new File([b],"mask.png",{type:"image/png"});$("#xn_"+key).textContent="✅ 已塗好範圍（可再按一次修改）";ov.remove()},"image/png")}}
+
+/* ---------- 截圖標註 ---------- */
+let AN=null;
+function pageAnnotate(v){
+  v.innerHTML=`<h2>✏️ 截圖標註</h2><p class="muted">放一張截圖或照片，加上箭頭、框框、文字、編號、馬賽克，做教學 SOP。也可以直接按 Ctrl+V（Mac 是 ⌘V）貼上剛截的圖。</p>
+  <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap" id="anBar">
+   <label class="btn light sm" style="cursor:pointer">開啟圖片<input type="file" hidden accept="image/*" onchange="anOpen(this.files[0])"></label>
+   ${[["arrow","➜ 箭頭"],["rect","▭ 框框"],["ellipse","◯ 圓圈"],["text","T 文字"],["num","① 編號"],["mosaic","▦ 馬賽克"],["pen","✎ 畫筆"]].map(([k,l],i)=>`<button class="btn ${i?"light":""} sm an-t" data-t="${k}">${l}</button>`).join("")}
+   <input type="color" id="anColor" value="#ff2d55" title="顏色"> 粗細 <input type="range" id="anW" min="2" max="20" value="6" style="width:90px">
+   <button class="btn light sm" onclick="anUndo()">↶ 復原</button>
+   <button class="btn sm" onclick="anSave()">💾 存成圖片</button><button class="btn light sm" onclick="anCopy()">📋 複製</button></div>
+   <div id="anWrap" style="margin-top:12px;overflow:auto;max-height:72vh;border-radius:10px;background:var(--bg2,#eee);touch-action:none">
+    <div class="empty" id="anEmpty" style="padding:60px">把圖片拖到這裡，或按「開啟圖片」</div><canvas id="anCv" style="display:none;max-width:100%;cursor:crosshair"></canvas></div>
+   <div class="muted" id="anMsg" style="margin-top:8px"></div></div>`;
+  AN={tool:"arrow",shapes:[],img:null,n:1,name:"截圖"};
+  v.querySelectorAll(".an-t").forEach(b=>b.onclick=()=>{AN.tool=b.dataset.t;v.querySelectorAll(".an-t").forEach(x=>x.classList.toggle("light",x!==b))});
+  const wrap=$("#anWrap");wrap.ondragover=e=>e.preventDefault();wrap.ondrop=e=>{e.preventDefault();e.stopPropagation();if(e.dataTransfer.files[0])anOpen(e.dataTransfer.files[0])};
+  document.onpaste=e=>{if(page!=="annotate")return;const it=[...e.clipboardData.items].find(i=>i.type.startsWith("image"));if(it)anOpen(it.getAsFile())};
+  const cv=$("#anCv");let cur=null;
+  const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+  cv.onpointerdown=e=>{if(!AN.img)return;const p=pt(e);const k=AN.tool,c=$("#anColor").value,w=+$("#anW").value*AN.scale;
+    if(k==="text"){const t=prompt("輸入文字");if(t){AN.shapes.push({k,p,t,c,w});anDraw()}return}
+    if(k==="num"){AN.shapes.push({k,p,t:String(AN.n++),c,w});anDraw();return}
+    cur={k,a:p,b:p,c,w,pts:[p]};cv.setPointerCapture(e.pointerId)};
+  cv.onpointermove=e=>{if(!cur)return;cur.b=pt(e);if(cur.k==="pen")cur.pts.push(cur.b);anDraw(cur)};
+  cv.onpointerup=()=>{if(cur){if(Math.hypot(cur.b[0]-cur.a[0],cur.b[1]-cur.a[1])>4)AN.shapes.push(cur);cur=null;anDraw()}}}
+async function anOpen(f){if(!f)return;const im=await loadImg(f).catch(()=>null);if(!im){alert("這個檔案打不開");return}
+  AN.img=im;AN.shapes=[];AN.n=1;AN.name=(f.name||"截圖").replace(/\.[^.]+$/,"");AN.scale=Math.max(1,im.naturalWidth/1000);
+  const cv=$("#anCv");cv.width=im.naturalWidth;cv.height=im.naturalHeight;cv.style.display="";$("#anEmpty").style.display="none";anDraw()}
+function anDraw(extra){const cv=$("#anCv"),g=cv.getContext("2d");g.drawImage(AN.img,0,0);
+  for(const s of [...AN.shapes,...(extra?[extra]:[])]){g.strokeStyle=g.fillStyle=s.c;g.lineWidth=s.w;g.lineCap=g.lineJoin="round";
+    if(s.k==="rect"){g.strokeRect(s.a[0],s.a[1],s.b[0]-s.a[0],s.b[1]-s.a[1])}
+    else if(s.k==="ellipse"){g.beginPath();g.ellipse((s.a[0]+s.b[0])/2,(s.a[1]+s.b[1])/2,Math.abs(s.b[0]-s.a[0])/2,Math.abs(s.b[1]-s.a[1])/2,0,0,7);g.stroke()}
+    else if(s.k==="arrow"){const[x0,y0]=s.a,[x1,y1]=s.b,an=Math.atan2(y1-y0,x1-x0),h=s.w*4;
+      g.beginPath();g.moveTo(x0,y0);g.lineTo(x1-Math.cos(an)*h*.6,y1-Math.sin(an)*h*.6);g.stroke();
+      g.beginPath();g.moveTo(x1,y1);g.lineTo(x1-h*Math.cos(an-.45),y1-h*Math.sin(an-.45));g.lineTo(x1-h*Math.cos(an+.45),y1-h*Math.sin(an+.45));g.closePath();g.fill()}
+    else if(s.k==="pen"){g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke()}
+    else if(s.k==="mosaic"){const x=Math.min(s.a[0],s.b[0]),y=Math.min(s.a[1],s.b[1]),w=Math.abs(s.b[0]-s.a[0]),h=Math.abs(s.b[1]-s.a[1]);if(w<2||h<2)continue;
+      const k=Math.max(8,Math.round(Math.min(w,h)/8)),t=document.createElement("canvas");t.width=Math.max(1,w/k);t.height=Math.max(1,h/k);
+      t.getContext("2d").drawImage(cv,x,y,w,h,0,0,t.width,t.height);g.imageSmoothingEnabled=false;g.drawImage(t,0,0,t.width,t.height,x,y,w,h);g.imageSmoothingEnabled=true}
+    else if(s.k==="text"){const fs=s.w*5;g.font=`bold ${fs}px "Noto Sans TC",sans-serif`;g.lineWidth=fs/6;g.strokeStyle="#fff";g.strokeText(s.t,s.p[0],s.p[1]);g.fillText(s.t,s.p[0],s.p[1])}
+    else if(s.k==="num"){const r=s.w*2.6;g.beginPath();g.arc(s.p[0],s.p[1],r,0,7);g.fill();g.lineWidth=r/6;g.strokeStyle="#fff";g.stroke();
+      g.fillStyle="#fff";g.font=`bold ${r*1.2}px sans-serif`;g.textAlign="center";g.textBaseline="middle";g.fillText(s.t,s.p[0],s.p[1]+r*.05);g.textAlign="start";g.textBaseline="alphabetic"}}}
+function anUndo(){if(!AN||!AN.img)return;const s=AN.shapes.pop();if(s&&s.k==="num")AN.n--;anDraw()}
+function anBlob(){return new Promise(ok=>$("#anCv").toBlob(ok,"image/png"))}
+async function anSave(){if(!AN||!AN.img){alert("請先開啟圖片");return}const fd=new FormData();fd.append("file",await anBlob(),"a.png");fd.append("name",AN.name);
+  const r=await api("/api/save-image",{method:"POST",body:fd});
+  if(r.ok){AN.last=r.path;$("#anMsg").innerHTML=`✅ 已存到輸出資料夾：${esc(r.name)}　<a href="#" onclick="anDir();return false">打開資料夾</a>`}}
+function anDir(){api("/api/open",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:AN.last})})}
+async function anCopy(){if(!AN||!AN.img)return;try{await navigator.clipboard.write([new ClipboardItem({"image/png":await anBlob()})]);$("#anMsg").textContent="✅ 已複製，可以直接貼到 LINE、Word"}catch(e){$("#anMsg").textContent="這個視窗不能直接複製，請按「存成圖片」"}}
 let assetKind="logo";
 async function pageAssets(v){await loadAssets();const K=ENV.asset_kinds;const list=ASSETS.filter(a=>a.kind===assetKind);
   const img=n=>/\.(png|jpe?g|webp|gif|svg)$/i.test(n);

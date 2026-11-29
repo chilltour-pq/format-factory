@@ -30,7 +30,12 @@ def samples(d: Path) -> dict:
     subprocess.run([ff, "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25", "-f", "lavfi", "-i", "sine=frequency=440",
                     "-t", "3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(d / "a.mp4")],
                    capture_output=True)
-    return {"jpg": d / "a.jpg", "pdf": d / "a.pdf", "docx": d / "a.docx", "mp4": d / "a.mp4"}
+    (d / "a.csv").write_bytes("團號,人數\nPQ1,4\n".encode("big5"))
+    m = Image.new("L", (1000, 700), 0)
+    ImageDraw.Draw(m).rectangle((100, 100, 300, 200), fill=255)
+    m.save(d / "mask.png")
+    return {"jpg": d / "a.jpg", "pdf": d / "a.pdf", "docx": d / "a.docx", "mp4": d / "a.mp4", "csv": d / "a.csv",
+            "mask": d / "mask.png"}
 
 
 def run() -> int:
@@ -43,7 +48,7 @@ def run() -> int:
     from core.common import ffmpeg_path, soffice_path
     from tools.base import Ctx
     if "--models" in sys.argv or "--download-only" in sys.argv:
-        for m in ("whisper", "rembg", "superres"):
+        for m in models.REGISTRY:
             print("下載模型", m, flush=True)
             models._download(m)
             if not models.is_ready(m):
@@ -69,7 +74,17 @@ def run() -> int:
         ("video_cover", [s["mp4"]], {"title": "測試封面", "time": "1", "ratio": "9x16", "pos": "bottom"}),
         ("ppt_to_video", [s["pdf"]], {"secs": "1", "size": "1280x720"}),
         ("qr_code", [], {"content": "https://example.com"}),
+        ("auto_mosaic", [s["jpg"]], {"who": "all", "style": "mosaic"}),
+        ("voice_denoise", [s["mp4"]], {"level": "normal", "loud": True}),
+        ("video_stabilize", [s["mp4"]], {"level": "10"}),
+        ("best_photos", [s["jpg"]], {"top": "3", "dedupe": True}),
+        ("encoding_fix", [s["csv"]], {"target": "utf-8-sig"}),
+        ("archive", [s["jpg"], s["pdf"]], {"mode": "7z", "password": "1234"}),
     ]
+    if models.is_ready("mdx"):
+        cases.append(("vocal_separate", [s["mp4"]], {"want": "both", "fmt": "mp3"}))
+    if models.is_ready("lama"):
+        cases.append(("inpaint", [s["jpg"]], {"quality": "lama", "_mask": True}))
     if models.is_ready("whisper"):
         cases += [("speech_to_text", [s["mp4"]], {"lang": "zh", "script": "tw"}),
                   ("video_subtitle", [s["mp4"]], {"lang": "zh", "script": "tw", "burn": True})]
@@ -92,7 +107,8 @@ def run() -> int:
                 os._exit(3)
         threading.Thread(target=watchdog, daemon=True).start()
         t = tools.TOOL_MAP[tid]
-        c = Ctx(files=list(files), outdir=out, opts=dict(opts), progress=lambda *_: None)
+        c = Ctx(files=list(files), outdir=out, opts=dict(opts), progress=lambda *_: None,
+                extra={"mask": s["mask"]} if opts.get("_mask") else {})
         try:
             res = t["fn"](c)
             ok = all(Path(r).exists() for r in res)

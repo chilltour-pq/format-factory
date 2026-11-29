@@ -10,6 +10,7 @@ from pathlib import Path
 from core.common import NO_WINDOW, UserError, out_folder, out_name, tmpdir
 from .base import EXCEL_IN, IMG_IN, PDF, WORD_IN, Ctx, chk, num, sel, tool, txt
 
+COMMON = set("的一是不了人我在有他這这中大來来上國国個个到說说們们為为子和你地出道也時时年得就那要下以生會会自著着去之過过家學学對对可她裡里後后小麼么心多天而能好都然沒没日於于起還还發发成事只作當当想看文無无開开手十用主行方又如前所本見见經经頭头面公同三已老從从動动兩两長长知民樣样現现分將将外但身些與与高意進进把法此實实回二理美點点月明其種种聲声全工己話话兒儿者向情部正名定女問问力機机給给等幾几很業业最間间新什打便位因重被走電电四第門门相次東东政海口使教西再平真聽听世氣气信北少關关並并內内加化由卻却代軍军產产入先山五太水萬万市眼體体別别處处總总才場场師师書书比住員员九笑性通目華华報报立馬马命張张活難难神數数件安表原車车白應应路期叫死常提感金何更反合放做系計计或司利受光王果親亲界及今京務务制解各任至清物台象記记邊边共風风戰战干接它許许八特覺觉望直服毛林題题建南度統统色字請请交愛爱讓让認认算論论百吃義义科怎元社術术結结六功指思非流每青管夫連连遠远資资隊队跟帶带花快條条院變变聯联言權权往展該该領领傳传近留紅红治決决周保達达辦办運运武半候七必城父強强步完革深區区即求品士轉转量空甚眾众技輕轻程告江語语英基派滿满式李息寫写呢識识極极令黃黄德收臉脸錢钱黨党倒未持取設设始版雙双歷历越史商千片容研像找友孩站廣广改議议形委早房音火際际則则首單单據据導导影失拿網网香似斯專专石若兵弟誰谁校讀读志飛飞觀观爭争究包組组造落視视濟济喜離离雖虽壞坏興兴奇母團团客人數數價价號号元店酒飯饭機场場旅遊游行程導遊導游")
 TEXT_IN = ["csv", "txt", "tsv", "srt", "md", "json", "html", "htm", "xml", "ini", "log"]
 
 
@@ -33,6 +34,19 @@ def encoding_fix(c: Ctx):
                 break
             except UnicodeDecodeError:
                 pass
+        if text is None:
+            try:
+                text, found = raw.decode("utf-8"), "utf-8"
+            except UnicodeDecodeError:
+                cands = []
+                for enc in ("big5", "gb18030", "shift_jis"):
+                    try:
+                        t = raw.decode(enc)
+                        cands.append((sum(ch in COMMON for ch in t) / max(len(t), 1), enc, t))
+                    except UnicodeDecodeError:
+                        pass
+                if cands:
+                    _, found, text = max(cands)
         if text is None:
             best = from_bytes(raw).best()
             if best is None:

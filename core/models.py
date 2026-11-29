@@ -37,6 +37,19 @@ REGISTRY = {
             "FSRCNN_x4.pb": [f"{RAW}/Saafke/FSRCNN_Tensorflow/master/models/FSRCNN_x4.pb"],
         },
     },
+    "lama": {
+        "label": "消除路人模型",
+        "size_mb": 210,
+        "used_by": "消除路人／雜物（高品質）",
+        "files": {"lama_fp32.onnx": [f"{h}/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx" for h in HF]},
+    },
+    "mdx": {
+        "label": "人聲分離模型",
+        "size_mb": 65,
+        "used_by": "人聲／音樂分離",
+        "files": {"UVR-MDX-NET-Inst_HQ_3.onnx": [
+            "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx"]},
+    },
 }
 
 _progress: dict[str, dict] = {}

@@ -29,7 +29,7 @@ from tools.base import Ctx
 
 PORT, PHONE_PORT = 8765, 8766
 UPDATE_URL = "https://api.github.com/repos/chilltour-pq/format-factory/releases/latest"
-BATCH = {"add_logo", "social_crop", "id_photo", "photo_filter", "msg_compress", "photo_organize", "dup_photos",
+BATCH = {"best_photos", "add_logo", "social_crop", "id_photo", "photo_filter", "msg_compress", "photo_organize", "dup_photos",
          "batch_rename", "long_image", "grid_collage", "strip_gps", "image_resize"}
 
 app = Flask(__name__, static_folder=None)
@@ -241,6 +241,18 @@ def download(jid, idx):
                     zf.write(x, x.relative_to(p.parent))
         return send_file(z, as_attachment=True, download_name=z.name)
     return send_file(p, as_attachment=True, download_name=p.name)
+
+
+@app.post("/api/save-image")
+def save_image_api():
+    from core.common import out_name
+    f = request.files.get("file")
+    if not f:
+        return jsonify(ok=False, error="沒有圖片"), 400
+    stem = Path(request.form.get("name") or "標註").stem[:60] or "標註"
+    dst = out_name(output_dir(), stem + "_標註", "png")
+    f.save(dst)
+    return jsonify(ok=True, path=str(dst), name=dst.name)
 
 
 @app.post("/api/open")
