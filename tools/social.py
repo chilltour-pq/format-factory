@@ -73,7 +73,9 @@ def focus_point(im):
         s = 800 / max(g.shape)
         g2 = cv2.resize(g, None, fx=s, fy=s) if s < 1 else g
         s = min(s, 1)
-        cas = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+        from pathlib import Path as _P
+        from core.common import ascii_path
+        cas = cv2.CascadeClassifier(ascii_path(_P(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"))
         faces = cas.detectMultiScale(g2, 1.1, 5, minSize=(30, 30))
         if len(faces):
             xs = [(x + w / 2) / s for x, y, w, h in faces]

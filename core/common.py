@@ -260,3 +260,30 @@ def pick_upload_or_asset(files_extra: dict, key: str, opts: dict) -> Path:
     if files_extra.get(key):
         return files_extra[key]
     return asset_path(opts.get(key, ""))
+
+
+def ascii_path(p: Path) -> str:
+    """OpenCV 在 Windows 打不開含中文的路徑：換成短路徑，不行就複製到純英文資料夾。"""
+    sp = str(p)
+    if sp.isascii() or sys.platform != "win32":
+        return sp
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(1024)
+        if ctypes.windll.kernel32.GetShortPathNameW(sp, buf, 1024) and buf.value.isascii():
+            return buf.value
+    except Exception:
+        pass
+    for base in (tempfile.gettempdir(), os.path.join(os.environ.get("SystemDrive", "C:") + "\\", "ProgramData", "FormatFactory"),
+                 os.path.join(os.environ.get("SystemDrive", "C:") + "\\", "Users", "Public", "FormatFactory")):
+        if not base.isascii():
+            continue
+        try:
+            os.makedirs(base, exist_ok=True)
+            dst = os.path.join(base, "m_" + p.name.encode("ascii", "ignore").decode() or "model.bin")
+            if not os.path.exists(dst) or os.path.getsize(dst) != p.stat().st_size:
+                shutil.copy(p, dst)
+            return dst
+        except Exception:
+            continue
+    return sp

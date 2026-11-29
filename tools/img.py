@@ -312,7 +312,8 @@ def upscale(c: Ctx):
     d = models.require("superres")
     k = c.oi("scale", 2)
     sr = cv2.dnn_superres.DnnSuperResImpl_create()
-    sr.readModel(str(d / f"FSRCNN_x{k}.pb"))
+    from core.common import ascii_path
+    sr.readModel(ascii_path(d / f"FSRCNN_x{k}.pb"))
     sr.setModel("fsrcnn", k)
     res = []
     for fi, f in enumerate(c.files):
