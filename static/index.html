@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>轉檔工廠</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/designer.css">
 </head>
 <body>
 <aside class="side">
   <div class="logo">轉檔工廠</div>
   <div class="tag">檔案只在你的電腦上處理</div>
-  <div class="switch"><span class="on">轉檔工具</span><span class="soon" title="第 2 階段推出">設計室<small>即將推出</small></span></div>
+  <div class="switch"><span class="on">轉檔工具</span><span onclick="enterDesign()" title="做社群圖、DM、名片">🎨 設計室</span></div>
   <input class="search" id="q" placeholder="搜尋功能，例如：HEIC、合併">
   <div id="cats"></div>
   <div class="sep"></div>
@@ -50,5 +51,8 @@
 </main>
 <div id="overlay"></div>
 <script src="/static/app.js"></script>
+<script src="/static/vendor/fabric.min.js"></script>
+<script src="/static/designer.js"></script>
+<script src="/static/templates.js"></script>
 </body>
 </html>

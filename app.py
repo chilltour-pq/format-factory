@@ -252,6 +252,167 @@ def download(jid, idx):
     return send_file(p, as_attachment=True, download_name=p.name)
 
 
+# ---------------------------------------------------------------- 設計室
+
+def designs_dir() -> Path:
+    from core.common import data_dir
+    d = data_dir() / "designs"
+    (d / "media").mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _did(i: str) -> str:
+    return "".join(ch for ch in (i or "") if ch.isalnum() or ch in "-_")[:40]
+
+
+@app.get("/api/designs")
+def designs_list():
+    out = []
+    for f in sorted(designs_dir().glob("*.json"), key=lambda x: -x.stat().st_mtime):
+        try:
+            d = json.loads(f.read_text("utf-8"))
+            out.append({"id": f.stem, "name": d.get("name", ""), "w": d.get("w"), "h": d.get("h"),
+                        "pages": len(d.get("pages", [])), "updated": f.stat().st_mtime,
+                        "thumb": f"/api/designs/{f.stem}/thumb?t={int(f.stat().st_mtime)}"})
+        except Exception:
+            pass
+    return jsonify(out)
+
+
+@app.get("/api/designs/<did>")
+def design_get(did):
+    f = designs_dir() / f"{_did(did)}.json"
+    if not f.exists():
+        return jsonify(error="找不到這個作品"), 404
+    return send_file(f, mimetype="application/json")
+
+
+@app.put("/api/designs/<did>")
+def design_put(did):
+    import base64
+    j = request.json or {}
+    did = _did(did)
+    if not did:
+        return jsonify(error="id 不對"), 400
+    thumb = j.pop("thumb", None)
+    (designs_dir() / f"{did}.json").write_text(json.dumps(j, ensure_ascii=False), "utf-8")
+    if thumb and thumb.startswith("data:image"):
+        (designs_dir() / f"{did}.thumb.jpg").write_bytes(base64.b64decode(thumb.split(",", 1)[1]))
+    return jsonify(ok=True)
+
+
+@app.get("/api/designs/<did>/thumb")
+def design_thumb(did):
+    f = designs_dir() / f"{_did(did)}.thumb.jpg"
+    if not f.exists():
+        return "", 404
+    return send_file(f, mimetype="image/jpeg")
+
+
+@app.delete("/api/designs/<did>")
+def design_del(did):
+    for f in designs_dir().glob(f"{_did(did)}.*"):
+        f.unlink(missing_ok=True)
+    return jsonify(ok=True)
+
+
+@app.post("/api/design-media")
+def design_media_up():
+    f = request.files.get("file")
+    if not f:
+        return jsonify(error="沒有檔案"), 400
+    raw = f.read()
+    ext = Path(f.filename or "").suffix.lower()
+    if ext in (".heic", ".heif", ".tif", ".tiff", ".bmp", ".avif") or not ext:
+        from PIL import Image
+        from tools.img import open_image
+        tmp = Path(tempfile.mkdtemp()) / ("x" + (ext or ".img"))
+        tmp.write_bytes(raw)
+        im = open_image(tmp)
+        buf = io.BytesIO()
+        (im.convert("RGBA") if im.mode in ("RGBA", "LA", "P") else im.convert("RGB")).save(buf, "PNG" if im.mode in ("RGBA", "LA", "P") else "JPEG", quality=92)
+        raw, ext = buf.getvalue(), (".png" if im.mode in ("RGBA", "LA", "P") else ".jpg")
+    name = hashlib.sha1(raw).hexdigest()[:20] + ext
+    (designs_dir() / "media" / name).write_bytes(raw)
+    return jsonify(url=f"/api/design-media/{name}", name=name)
+
+
+@app.get("/api/design-media-list")
+def design_media_list():
+    fs = sorted((f for f in (designs_dir() / "media").iterdir() if f.is_file()), key=lambda f: -f.stat().st_mtime)[:60]
+    return jsonify([{"url": f"/api/design-media/{f.name}", "name": f.name} for f in fs])
+
+
+@app.get("/api/design-media/<name>")
+def design_media_get(name):
+    return send_from_directory(designs_dir() / "media", Path(name).name)
+
+
+@app.post("/api/design-media/<name>/removebg")
+def design_media_removebg(name):
+    """照片去背：結果另存一張 PNG。"""
+    src = designs_dir() / "media" / Path(name).name
+    if not src.exists():
+        return jsonify(error="找不到照片"), 404
+    try:
+        tool = tools.TOOL_MAP["remove_bg"]
+        out = Path(tempfile.mkdtemp())
+        opts = {o["key"]: o.get("default") for o in tool["opts"]}
+        opts.update({"bg": "transparent", "mode": "transparent"})
+        ctx = Ctx(files=[src], outdir=out, opts=opts, progress=lambda *a: None)
+        res = [Path(p) for p in tool["fn"](ctx)]
+        png = next((p for p in res if p.suffix.lower() == ".png"), res[0])
+        raw = png.read_bytes()
+        nm = hashlib.sha1(raw).hexdigest()[:20] + ".png"
+        (designs_dir() / "media" / nm).write_bytes(raw)
+        return jsonify(url=f"/api/design-media/{nm}", name=nm)
+    except UserError as e:
+        code = e.code or ""
+        return jsonify(error=str(e), model=code.split(":", 1)[1] if code.startswith("need_model:") else None), 400
+
+
+@app.post("/api/design-export")
+def design_export():
+    """收畫好的每一頁 PNG，存成 PNG／JPG／PDF 到輸出資料夾。"""
+    import base64
+    from PIL import Image
+    from core.common import out_folder, out_name
+    j = request.json or {}
+    fmt = j.get("format", "png")
+    name = "".join(ch for ch in (j.get("name") or "設計") if ch not in '\\/:*?"<>|')[:50] or "設計"
+    imgs = []
+    for d in j.get("pages", []):
+        imgs.append(Image.open(io.BytesIO(base64.b64decode(d.split(",", 1)[1]))))
+    if not imgs:
+        return jsonify(error="沒有頁面"), 400
+    od = output_dir()
+    if fmt == "pdf":
+        dst = out_name(od, name, "pdf")
+        rgb = [im.convert("RGB") for im in imgs]
+        rgb[0].save(dst, "PDF", save_all=True, append_images=rgb[1:], resolution=float(j.get("dpi") or 150))
+        return jsonify(path=str(dst), name=dst.name)
+    ext = "jpg" if fmt == "jpg" else "png"
+    if len(imgs) == 1:
+        dst = out_name(od, name, ext)
+        targets = [dst]
+    else:
+        folder = out_folder(od, name)
+        targets = [folder / f"{name}_{i + 1:02d}.{ext}" for i in range(len(imgs))]
+        dst = folder
+    for im, t in zip(imgs, targets):
+        if ext == "jpg":
+            im.convert("RGB").save(t, quality=95)
+        else:
+            im.save(t)
+    return jsonify(path=str(dst), name=dst.name)
+
+
+@app.get("/api/fonts/<name>")
+def font_file(name):
+    from core.common import ASSETS
+    return send_from_directory(ASSETS / "fonts", Path(name).name)
+
+
 @app.get("/api/recipes")
 def recipes_get():
     return jsonify(all_recipes())
